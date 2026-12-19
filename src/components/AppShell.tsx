@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bell, Hash, KanbanSquare, LayoutList, Menu, Plug, Plus, Search, X } from "lucide-react";
+import { Bell, Hash, KanbanSquare, LayoutList, Menu, Plug, Plus, Search, X, Shield } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CURRENT_USER, useStore } from "@/lib/store";
 
