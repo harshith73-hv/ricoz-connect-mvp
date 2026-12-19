@@ -90,13 +90,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) setState(JSON.parse(raw));
+      if (typeof window !== "undefined") {
+        const raw = localStorage.getItem(KEY);
+        if (raw) setState(JSON.parse(raw));
+      }
     } catch {}
     setLoaded(true);
   }, []);
   useEffect(() => {
-    if (loaded) localStorage.setItem(KEY, JSON.stringify(state));
+    if (loaded && typeof window !== "undefined") {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    }
   }, [state, loaded]);
 
   const addPost = useCallback((channelId: string, body: string, tag?: string) => {
