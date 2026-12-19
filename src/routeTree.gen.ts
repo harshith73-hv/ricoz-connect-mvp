@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IntegrationsRouteImport } from './routes/integrations'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as CChannelIdRouteImport } from './routes/c.$channelId'
@@ -18,6 +19,11 @@ import { Route as ApiPublicWebhooksHookIdRouteImport } from './routes/api/public
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IntegrationsRoute = IntegrationsRouteImport.update({
@@ -43,6 +49,7 @@ const ApiPublicWebhooksHookIdRoute = ApiPublicWebhooksHookIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/integrations': typeof IntegrationsRoute
   '/tasks': typeof TasksRoute
   '/c/$channelId': typeof CChannelIdRoute
@@ -50,6 +57,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/integrations': typeof IntegrationsRoute
   '/tasks': typeof TasksRoute
   '/c/$channelId': typeof CChannelIdRoute
@@ -58,6 +66,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/integrations': typeof IntegrationsRoute
   '/tasks': typeof TasksRoute
   '/c/$channelId': typeof CChannelIdRoute
@@ -67,6 +76,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/integrations'
     | '/tasks'
     | '/c/$channelId'
@@ -74,6 +84,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/integrations'
     | '/tasks'
     | '/c/$channelId'
@@ -81,6 +92,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/integrations'
     | '/tasks'
     | '/c/$channelId'
@@ -89,6 +101,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
   IntegrationsRoute: typeof IntegrationsRoute
   TasksRoute: typeof TasksRoute
   CChannelIdRoute: typeof CChannelIdRoute
@@ -102,6 +115,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/integrations': {
@@ -137,6 +157,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
   IntegrationsRoute: IntegrationsRoute,
   TasksRoute: TasksRoute,
   CChannelIdRoute: CChannelIdRoute,

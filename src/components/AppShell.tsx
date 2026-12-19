@@ -3,6 +3,7 @@ import { Bell, Hash, KanbanSquare, LayoutList, Menu, Plug, Plus, Search, X } fro
 import { useState, type ReactNode } from "react";
 import { CURRENT_USER, useStore } from "@/lib/store";
 
+
 export function AppShell({ title, subtitle, icon, children }: { title: string; subtitle?: string | undefined; icon?: ReactNode; children: ReactNode }) {
   const { channels, search, setSearch, addChannel } = useStore();
   const [open, setOpen] = useState(false);
@@ -39,6 +40,10 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
           <Link to="/integrations" className={navCls} activeProps={active} onClick={() => setOpen(false)}>
             <Plug className="h-4 w-4" /> Integrations
           </Link>
+          <Link to="/admin" className={navCls} activeProps={active}>
+            <Shield className="h-4 w-4" /> Admin Panel
+          </Link>
+
         </div>
         <div>
           <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-60">
