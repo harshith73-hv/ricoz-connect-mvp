@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bell, Hash, KanbanSquare, LayoutList, Menu, Plug, Plus, Search, X, Shield } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type KeyboardEvent } from "react";
 import { CURRENT_USER, useStore } from "@/lib/store";
 
 
@@ -21,8 +21,15 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
     }
   };
 
+  const handleKeyDown = (e: KeyboardEvent, action: () => void) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      action();
+    }
+  };
+
   const sidebar = (
-    <aside className="flex h-full w-64 flex-col bg-sidebar text-sidebar-foreground">
+    <aside className="flex h-full w-64 flex-col bg-sidebar text-sidebar-foreground" aria-label="Sidebar">
       <div className="flex items-center gap-2.5 px-4 py-4 border-b border-sidebar-border">
         <div className="grid h-8 w-8 place-items-center rounded-md bg-sidebar-primary font-display text-sm font-bold text-sidebar-primary-foreground">RC</div>
         <div>
@@ -30,34 +37,47 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
           <div className="text-xs opacity-70">Ricoz Workspace</div>
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-5">
+      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-5" aria-label="Main Navigation">
         <div className="space-y-0.5">
-          <Link to="/" className={navCls} activeProps={active} activeOptions={{ exact: true }} onClick={() => setOpen(false)}>
+          <Link to="/" aria-label="Feed" className={navCls} activeProps={active} activeOptions={{ exact: true }} onClick={() => setOpen(false)}>
             <LayoutList className="h-4 w-4" /> Feed
           </Link>
-          <Link to="/tasks" className={navCls} activeProps={active} onClick={() => setOpen(false)}>
+          <Link to="/tasks" aria-label="Tasks" className={navCls} activeProps={active} onClick={() => setOpen(false)}>
             <KanbanSquare className="h-4 w-4" /> Tasks
           </Link>
-          <Link to="/integrations" className={navCls} activeProps={active} onClick={() => setOpen(false)}>
+          <Link to="/integrations" aria-label="Integrations" className={navCls} activeProps={active} onClick={() => setOpen(false)}>
             <Plug className="h-4 w-4" /> Integrations
           </Link>
-          <Link to="/admin" className={navCls} activeProps={active}>
+          <Link to="/admin" aria-label="Admin Panel" className={navCls} activeProps={active}>
             <Shield className="h-4 w-4" /> Admin Panel
           </Link>
 
         </div>
         <div>
-          <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-60">
+          <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-65">
             Channels
-            <button onClick={newChannel} aria-label="Create channel" className="rounded p-0.5 hover:bg-sidebar-accent">
+            <button 
+              onClick={newChannel} 
+              onKeyDown={(e) => handleKeyDown(e, newChannel)}
+              aria-label="Create channel" 
+              className="rounded p-0.5 hover:bg-sidebar-accent focus:outline-none focus:ring-2 focus:ring-ring"
+            >
               <Plus className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="space-y-0.5">
+          <div className="space-y-0.5" role="region" aria-label="Channels list">
             {channels.map((c) => (
-              <Link key={c.id} to="/c/$channelId" params={{ channelId: c.id }} className={navCls} activeProps={active} onClick={() => setOpen(false)}>
+              <Link 
+                key={c.id} 
+                to="/c/$channelId" 
+                params={{ channelId: c.id }} 
+                aria-label={`Channel ${c.name}`}
+                className={navCls} 
+                activeProps={active} 
+                onClick={() => setOpen(false)}
+              >
                 <Hash className="h-4 w-4 opacity-70" /> {c.name}
-                {c.id === "dev-alerts" && <span className="ml-auto h-2 w-2 rounded-full bg-sidebar-primary" />}
+                {c.id === "dev-alerts" && <span className="ml-auto h-2 w-2 rounded-full bg-sidebar-primary" aria-hidden="true" />}
               </Link>
             ))}
           </div>
@@ -77,14 +97,25 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
     <div className="flex h-screen overflow-hidden bg-background font-sans">
       <div className="hidden md:block">{sidebar}</div>
       {open && (
-        <div className="fixed inset-0 z-40 flex md:hidden">
+        <div className="fixed inset-0 z-40 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation drawer">
           {sidebar}
-          <button className="flex-1 bg-foreground/40" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <button 
+            className="flex-1 bg-foreground/40" 
+            aria-label="Close menu" 
+            onClick={() => setOpen(false)} 
+            onKeyDown={(e) => handleKeyDown(e, () => setOpen(false))}
+          />
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-4">
-          <button className="md:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
+          <button 
+            className="md:hidden rounded p-1 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring" 
+            onClick={() => setOpen(true)} 
+            onKeyDown={(e) => handleKeyDown(e, () => setOpen(true))}
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+          >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
           <div className="flex min-w-0 items-center gap-2">
@@ -101,12 +132,13 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search posts & tasks"
+                aria-label="Search posts and tasks"
                 className="h-9 w-56 rounded-md border bg-background pl-8 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring lg:w-72"
               />
             </div>
-            <button className="relative rounded-md p-2 text-muted-foreground hover:bg-muted" aria-label="Notifications">
+            <button className="relative rounded-md p-2 text-muted-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring" aria-label="Notifications">
               <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive" />
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive" aria-hidden="true" />
             </button>
             <Avatar initials={CURRENT_USER.initials} />
           </div>
@@ -119,7 +151,11 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
 
 export function Avatar({ initials, size = "md" }: { initials: string; size?: "sm" | "md" }) {
   return (
-    <div className={`grid shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground ${size === "sm" ? "h-6 w-6 text-[10px]" : "h-8 w-8 text-xs"}`}>
+    <div 
+      className={`grid shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground ${size === "sm" ? "h-6 w-6 text-[10px]" : "h-8 w-8 text-xs"}`}
+      aria-label={`Avatar for ${initials}`}
+      role="img"
+    >
       {initials}
     </div>
   );
