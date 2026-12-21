@@ -44,41 +44,56 @@ function TasksPage() {
           <Plus className="h-4 w-4" /> New task
         </button>
       </div>
-      <div className="grid gap-4 p-4 md:grid-cols-3 md:p-6">
-        {COLS.map((col, ci) => {
-          const items = visible.filter((t) => t.status === col.id);
-          return (
-            <section
-              key={col.id}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => dragId && moveTask(dragId, col.id)}
-              className="flex min-h-64 flex-col rounded-lg bg-muted/70 p-3"
-            >
-              <header className="mb-3 flex items-center gap-2 px-1">
-                <span className={`h-2 w-2 rounded-full ${col.dot}`} />
-                <h2 className="font-display text-sm font-semibold">{col.label}</h2>
-                <span className="rounded-full bg-card px-2 text-xs text-muted-foreground">{items.length}</span>
-                <button onClick={() => setAdding(col.id)} className="ml-auto rounded p-1 text-muted-foreground hover:bg-card" aria-label={`Add to ${col.label}`}>
-                  <Plus className="h-4 w-4" />
-                </button>
-              </header>
-              <div className="flex flex-1 flex-col gap-2">
-                {items.map((t) => (
-                  <TaskCard
-                    key={t.id}
-                    task={t}
-                    onDrag={() => setDragId(t.id)}
-                    onPrev={ci > 0 ? () => moveTask(t.id, COLS[ci - 1]!.id) : undefined}
-                    onNext={ci < 2 ? () => moveTask(t.id, COLS[ci + 1]!.id) : undefined}
-                    onDelete={() => deleteTask(t.id)}
-                  />
-                ))}
-                {items.length === 0 && <div className="rounded-md border border-dashed p-6 text-center text-xs text-muted-foreground">Drop tasks here</div>}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+
+      {tasks.length === 0 && !q ? (
+        <div className="m-4 rounded-xl border border-dashed p-12 text-center md:m-6">
+          <KanbanSquare className="mx-auto h-12 w-12 text-muted-foreground/50" />
+          <h2 className="mt-4 font-display text-base font-semibold">No tasks found</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Get started by creating your first team task.</p>
+          <button
+            onClick={() => setAdding("todo")}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+          >
+            <Plus className="h-4 w-4" /> Create task
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4 p-4 md:grid-cols-3 md:p-6">
+          {COLS.map((col, ci) => {
+            const items = visible.filter((t) => t.status === col.id);
+            return (
+              <section
+                key={col.id}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => dragId && moveTask(dragId, col.id)}
+                className="flex min-h-64 flex-col rounded-lg bg-muted/70 p-3"
+              >
+                <header className="mb-3 flex items-center gap-2 px-1">
+                  <span className={`h-2 w-2 rounded-full ${col.dot}`} />
+                  <h2 className="font-display text-sm font-semibold">{col.label}</h2>
+                  <span className="rounded-full bg-card px-2 text-xs text-muted-foreground">{items.length}</span>
+                  <button onClick={() => setAdding(col.id)} className="ml-auto rounded p-1 text-muted-foreground hover:bg-card" aria-label={`Add to ${col.label}`}>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </header>
+                <div className="flex flex-1 flex-col gap-2">
+                  {items.map((t) => (
+                    <TaskCard
+                      key={t.id}
+                      task={t}
+                      onDrag={() => setDragId(t.id)}
+                      onPrev={ci > 0 ? () => moveTask(t.id, COLS[ci - 1]!.id) : undefined}
+                      onNext={ci < 2 ? () => moveTask(t.id, COLS[ci + 1]!.id) : undefined}
+                      onDelete={() => deleteTask(t.id)}
+                    />
+                  ))}
+                  {items.length === 0 && <div className="rounded-md border border-dashed p-6 text-center text-xs text-muted-foreground">Drop tasks here</div>}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
       {adding && <NewTaskDialog status={adding} onClose={() => setAdding(null)} />}
     </AppShell>
   );
@@ -122,25 +137,59 @@ function NewTaskDialog({ status, onClose }: { status: Status; onClose: () => voi
   const [priority, setPriority] = useState<Priority>("Medium");
   const [due, setDue] = useState("2026-10-10");
   const [col, setCol] = useState<Status>(status);
+  const [touched, setTouched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const field = "mt-1 h-9 w-full rounded-md border bg-background px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring";
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!title.trim()) {
+      setError("Task title is required");
+      return;
+    }
+    try {
+      addTask({ title: title.trim(), assignee, priority, due, status: col });
+      onClose();
+    } catch (err) {
+      setError("Failed to create task. Please try again.");
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/40 p-4" onClick={onClose}>
       <form
         onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          addTask({ title: title.trim(), assignee, priority, due, status: col });
-          onClose();
-        }}
+        onSubmit={handleCreate}
         className="w-full max-w-md space-y-3 rounded-lg bg-card p-5 shadow-xl"
       >
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg font-semibold">New task</h2>
           <button type="button" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
-        <label className="block text-sm">Title<input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={field} placeholder="What needs doing?" /></label>
+        <label className="block text-sm">
+          Title
+          <input
+            autoFocus
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (e.target.value.trim()) setError(null);
+            }}
+            aria-invalid={touched && !title.trim()}
+            className={`${field} ${touched && !title.trim() ? "border-destructive focus:ring-destructive" : ""}`}
+            placeholder="What needs doing?"
+          />
+          {touched && !title.trim() && (
+            <span className="mt-1 block text-xs text-destructive">Task title is required</span>
+          )}
+        </label>
+        {error && touched && title.trim() && (
+          <div className="rounded-md bg-destructive/15 p-2 text-xs text-destructive" role="alert">
+            {error}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-sm">Assignee
             <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className={field}>{USERS.map((u) => <option key={u.id}>{u.name}</option>)}</select>
@@ -155,7 +204,7 @@ function NewTaskDialog({ status, onClose }: { status: Status; onClose: () => voi
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="rounded-md border px-3 py-1.5 text-sm">Cancel</button>
-          <button type="submit" disabled={!title.trim()} className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50">Create task</button>
+          <button type="submit" className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">Create task</button>
         </div>
       </form>
     </div>
