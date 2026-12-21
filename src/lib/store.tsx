@@ -84,7 +84,17 @@ type Ctx = State & {
 const StoreCtx = createContext<Ctx | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>(SEED);
+  const [state, setState] = useState<State>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) {
+          return JSON.parse(raw);
+        }
+      } catch {}
+    }
+    return SEED;
+  });
   const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -99,7 +109,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (loaded && typeof window !== "undefined") {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      try {
+        localStorage.setItem(KEY, JSON.stringify(state));
+      } catch {}
     }
   }, [state, loaded]);
 
@@ -123,7 +135,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => (s.channels.some((c) => c.id === id) ? s : { ...s, channels: [...s.channels, { id, name: id, description: "New channel" }] }));
     return id;
   }, []);
-  const reset = useCallback(() => setState(SEED), []);
+  const reset = useCallback(() => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(KEY);
+      } catch {}
+    }
+    setState(SEED);
+  }, []);
 
   const value = useMemo(
     () => ({ ...state, search, setSearch, addPost, addSystemPost, logDelivery, addTask, moveTask, deleteTask, addChannel, reset }),
