@@ -13,6 +13,7 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
   const active = { className: "bg-sidebar-accent text-sidebar-accent-foreground font-medium" };
 
   const newChannel = () => {
+    if (typeof window === "undefined") return;
     const name = window.prompt("New channel name");
     if (name?.trim()) {
       const id = addChannel(name);
