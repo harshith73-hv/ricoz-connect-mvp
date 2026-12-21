@@ -52,20 +52,32 @@ export default function Admin() {
 
     const [members, setMembers] = useState<TeamMember[]>(() => {
         if (typeof window === "undefined") return INITIAL_MEMBERS;
-        const saved = localStorage.getItem("ricoz_admin_members");
-        return saved ? JSON.parse(saved) : INITIAL_MEMBERS;
+        try {
+            const saved = localStorage.getItem("ricoz_admin_members");
+            return saved ? JSON.parse(saved) : INITIAL_MEMBERS;
+        } catch {
+            return INITIAL_MEMBERS;
+        }
     });
 
     const [channels, setChannels] = useState<WorkspaceChannel[]>(() => {
         if (typeof window === "undefined") return INITIAL_CHANNELS;
-        const saved = localStorage.getItem("ricoz_admin_channels");
-        return saved ? JSON.parse(saved) : INITIAL_CHANNELS;
+        try {
+            const saved = localStorage.getItem("ricoz_admin_channels");
+            return saved ? JSON.parse(saved) : INITIAL_CHANNELS;
+        } catch {
+            return INITIAL_CHANNELS;
+        }
     });
 
     const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>(() => {
         if (typeof window === "undefined") return INITIAL_WEBHOOKS;
-        const saved = localStorage.getItem("ricoz_admin_webhooks");
-        return saved ? JSON.parse(saved) : INITIAL_WEBHOOKS;
+        try {
+            const saved = localStorage.getItem("ricoz_admin_webhooks");
+            return saved ? JSON.parse(saved) : INITIAL_WEBHOOKS;
+        } catch {
+            return INITIAL_WEBHOOKS;
+        }
     });
 
     const [inviteName, setInviteName] = useState("");
@@ -81,15 +93,27 @@ export default function Admin() {
     const [copiedId, setCopiedId] = useState<string | null>(null);
 
     useEffect(() => {
-        localStorage.setItem("ricoz_admin_members", JSON.stringify(members));
+        if (typeof window !== "undefined") {
+            try {
+                localStorage.setItem("ricoz_admin_members", JSON.stringify(members));
+            } catch {}
+        }
     }, [members]);
 
     useEffect(() => {
-        localStorage.setItem("ricoz_admin_channels", JSON.stringify(channels));
+        if (typeof window !== "undefined") {
+            try {
+                localStorage.setItem("ricoz_admin_channels", JSON.stringify(channels));
+            } catch {}
+        }
     }, [channels]);
 
     useEffect(() => {
-        localStorage.setItem("ricoz_admin_webhooks", JSON.stringify(webhooks));
+        if (typeof window !== "undefined") {
+            try {
+                localStorage.setItem("ricoz_admin_webhooks", JSON.stringify(webhooks));
+            } catch {}
+        }
     }, [webhooks]);
 
     const handleAddMember = (e: React.FormEvent) => {
@@ -183,9 +207,29 @@ export default function Admin() {
     };
 
     const copySecret = (id: string, key: string) => {
-        navigator.clipboard.writeText(key);
+        if (typeof navigator !== "undefined" && navigator.clipboard) {
+            navigator.clipboard.writeText(key);
+        }
         setCopiedId(id);
         setTimeout(() => setCopiedId(null), 1800);
+    };
+
+    const handleTabKeyDown = (e: React.KeyboardEvent, currentTabId: "users" | "channels" | "webhooks") => {
+        const tabs: ("users" | "channels" | "webhooks")[] = ["users", "channels", "webhooks"];
+        const currentIndex = tabs.indexOf(currentTabId);
+        if (e.key === "ArrowRight") {
+            e.preventDefault();
+            const nextTab = tabs[(currentIndex + 1) % tabs.length];
+            setActiveTab(nextTab);
+            const el = document.getElementById(`tab-${nextTab}`);
+            el?.focus();
+        } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            const prevTab = tabs[(currentIndex - 1 + tabs.length) % tabs.length];
+            setActiveTab(prevTab);
+            const el = document.getElementById(`tab-${prevTab}`);
+            el?.focus();
+        }
     };
 
     return (
@@ -195,7 +239,8 @@ export default function Admin() {
                     <div className="flex items-center gap-3">
                         <button
                             onClick={() => navigate({ to: "/" })}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            aria-label="Back to Feed"
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
                         >
                             ← Back to Feed
                         </button>
@@ -229,29 +274,39 @@ export default function Admin() {
                 </div>
             </div>
 
-            <div className="mb-6 flex gap-2 border-b border-slate-200 pb-2">
+            <div role="tablist" aria-label="Admin Navigation Tabs" className="mb-6 flex gap-2 border-b border-slate-200 pb-2">
                 {[
                     { id: "users", label: "Users & Roles" },
                     { id: "channels", label: "Channels" },
                     { id: "webhooks", label: "Webhook Keys" },
-                ].map((tab) => (
-                    <button
-                        key={tab.id}
-                        onClick={() =>
-                            setActiveTab(tab.id as "users" | "channels" | "webhooks")
-                        }
-                        className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeTab === tab.id
-                                ? "bg-slate-900 text-white"
-                                : "text-slate-600 hover:bg-slate-200/70"
+                ].map((tab) => {
+                    const isSelected = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            id={`tab-${tab.id}`}
+                            role="tab"
+                            aria-selected={isSelected}
+                            aria-controls={`panel-${tab.id}`}
+                            tabIndex={isSelected ? 0 : -1}
+                            onClick={() =>
+                                setActiveTab(tab.id as "users" | "channels" | "webhooks")
+                            }
+                            onKeyDown={(e) => handleTabKeyDown(e, tab.id as "users" | "channels" | "webhooks")}
+                            className={`rounded-lg px-4 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 ${
+                                isSelected
+                                    ? "bg-slate-900 text-white"
+                                    : "text-slate-600 hover:bg-slate-200/70"
                             }`}
-                    >
-                        {tab.label}
-                    </button>
-                ))}
+                        >
+                            {tab.label}
+                        </button>
+                    );
+                })}
             </div>
 
             {activeTab === "users" && (
-                <div className="space-y-6">
+                <div id="panel-users" role="tabpanel" aria-labelledby="tab-users" className="space-y-6">
                     <form
                         onSubmit={handleAddMember}
                         className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4"
@@ -259,29 +314,33 @@ export default function Admin() {
                         <input
                             type="text"
                             required
+                            aria-label="Full Name"
                             placeholder="Full Name (e.g., Rohan Verma)"
                             value={inviteName}
                             onChange={(e) => setInviteName(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                         <input
                             type="email"
                             required
+                            aria-label="Work Email"
                             placeholder="Work Email"
                             value={inviteEmail}
                             onChange={(e) => setInviteEmail(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                         <input
                             type="text"
+                            aria-label="Department"
                             placeholder="Department"
                             value={inviteDept}
                             onChange={(e) => setInviteDept(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                         <button
                             type="submit"
-                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                            aria-label="Add Member"
+                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
                         >
                             + Add Member
                         </button>
@@ -299,49 +358,61 @@ export default function Admin() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {members.map((m) => (
-                                    <tr key={m.id}>
-                                        <td className="px-4 py-3">
-                                            <p className="font-medium text-slate-900">{m.name}</p>
-                                            <p className="text-xs text-slate-500">{m.email}</p>
-                                        </td>
-                                        <td className="px-4 py-3 text-slate-600">{m.department}</td>
-                                        <td className="px-4 py-3">
-                                            <span
-                                                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${m.role === "admin"
-                                                        ? "bg-purple-100 text-purple-700"
-                                                        : "bg-slate-100 text-slate-700"
-                                                    }`}
-                                            >
-                                                {m.role}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span
-                                                className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${m.status === "active"
-                                                        ? "bg-emerald-50 text-emerald-700"
-                                                        : "bg-red-50 text-red-600"
-                                                    }`}
-                                            >
-                                                {m.status}
-                                            </span>
-                                        </td>
-                                        <td className="space-x-2 px-4 py-3 text-right">
-                                            <button
-                                                onClick={() => toggleUserRole(m.id)}
-                                                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
-                                            >
-                                                Make {m.role === "admin" ? "Member" : "Admin"}
-                                            </button>
-                                            <button
-                                                onClick={() => toggleUserStatus(m.id)}
-                                                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-                                            >
-                                                {m.status === "active" ? "Suspend" : "Activate"}
-                                            </button>
+                                {members.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                                            No team members found. Add one above to get started.
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    members.map((m) => (
+                                        <tr key={m.id}>
+                                            <td className="px-4 py-3">
+                                                <p className="font-medium text-slate-900">{m.name}</p>
+                                                <p className="text-xs text-slate-500">{m.email}</p>
+                                            </td>
+                                            <td className="px-4 py-3 text-slate-600">{m.department}</td>
+                                            <td className="px-4 py-3">
+                                                <span
+                                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                                                        m.role === "admin"
+                                                            ? "bg-purple-100 text-purple-700"
+                                                            : "bg-slate-100 text-slate-700"
+                                                    }`}
+                                                >
+                                                    {m.role}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span
+                                                    className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
+                                                        m.status === "active"
+                                                            ? "bg-emerald-50 text-emerald-700"
+                                                            : "bg-red-50 text-red-600"
+                                                    }`}
+                                                >
+                                                    {m.status}
+                                                </span>
+                                            </td>
+                                            <td className="space-x-2 px-4 py-3 text-right">
+                                                <button
+                                                    onClick={() => toggleUserRole(m.id)}
+                                                    aria-label={`Make ${m.name} ${m.role === "admin" ? "Member" : "Admin"}`}
+                                                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                                                >
+                                                    Make {m.role === "admin" ? "Member" : "Admin"}
+                                                </button>
+                                                <button
+                                                    onClick={() => toggleUserStatus(m.id)}
+                                                    aria-label={`${m.status === "active" ? "Suspend" : "Activate"} ${m.name}`}
+                                                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600"
+                                                >
+                                                    {m.status === "active" ? "Suspend" : "Activate"}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -349,7 +420,7 @@ export default function Admin() {
             )}
 
             {activeTab === "channels" && (
-                <div className="space-y-6">
+                <div id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" className="space-y-6">
                     <form
                         onSubmit={handleCreateChannel}
                         className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4"
@@ -357,78 +428,90 @@ export default function Admin() {
                         <input
                             type="text"
                             required
+                            aria-label="Channel name"
                             placeholder="Channel name (e.g., qa-alerts)"
                             value={channelName}
                             onChange={(e) => setChannelName(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                         <input
                             type="text"
+                            aria-label="Channel purpose or description"
                             placeholder="Channel purpose / description"
                             value={channelDesc}
                             onChange={(e) => setChannelDesc(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                         <select
+                            aria-label="Channel visibility"
                             value={channelVis}
                             onChange={(e) =>
                                 setChannelVis(e.target.value as "public" | "private")
                             }
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         >
                             <option value="public">Public Channel</option>
                             <option value="private">Private (Invite Only)</option>
                         </select>
                         <button
                             type="submit"
-                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                            aria-label="Create Channel"
+                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
                         >
                             + Create Channel
                         </button>
                     </form>
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                        {channels.map((ch) => (
-                            <div
-                                key={ch.id}
-                                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-                            >
-                                <div>
-                                    <div className="flex items-center justify-between">
-                                        <h3 className="font-semibold text-slate-900">#{ch.name}</h3>
-                                        <span
-                                            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${ch.visibility === "private"
-                                                    ? "bg-amber-100 text-amber-800"
-                                                    : "bg-slate-100 text-slate-600"
+                    {channels.length === 0 ? (
+                        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500 shadow-sm">
+                            No workspace channels found. Create one above to get started.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            {channels.map((ch) => (
+                                <div
+                                    key={ch.id}
+                                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                                >
+                                    <div>
+                                        <div className="flex items-center justify-between">
+                                            <h3 className="font-semibold text-slate-900">#{ch.name}</h3>
+                                            <span
+                                                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                                    ch.visibility === "private"
+                                                        ? "bg-amber-100 text-amber-800"
+                                                        : "bg-slate-100 text-slate-600"
                                                 }`}
-                                        >
-                                            {ch.visibility}
-                                        </span>
+                                            >
+                                                {ch.visibility}
+                                            </span>
+                                        </div>
+                                        <p className="mt-2 text-xs text-slate-500">
+                                            {ch.description}
+                                        </p>
                                     </div>
-                                    <p className="mt-2 text-xs text-slate-500">
-                                        {ch.description}
-                                    </p>
-                                </div>
 
-                                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
-                                    <span>Created {ch.createdAt}</span>
-                                    {!["general", "product", "dev-alerts"].includes(ch.name) && (
-                                        <button
-                                            onClick={() => deleteChannel(ch.id)}
-                                            className="font-medium text-red-600 hover:underline"
-                                        >
-                                            Delete
-                                        </button>
-                                    )}
+                                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
+                                        <span>Created {ch.createdAt}</span>
+                                        {!["general", "product", "dev-alerts"].includes(ch.name) && (
+                                            <button
+                                                onClick={() => deleteChannel(ch.id)}
+                                                aria-label={`Delete channel #${ch.name}`}
+                                                className="font-medium text-red-600 hover:underline focus:outline-none focus:ring-2 focus:ring-red-600"
+                                            >
+                                                Delete
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
-                    </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
             {activeTab === "webhooks" && (
-                <div className="space-y-6">
+                <div id="panel-webhooks" role="tabpanel" aria-labelledby="tab-webhooks" className="space-y-6">
                     <form
                         onSubmit={handleCreateWebhook}
                         className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-3"
@@ -436,15 +519,17 @@ export default function Admin() {
                         <input
                             type="text"
                             required
+                            aria-label="Integration name"
                             placeholder="Integration name (e.g., Sentry Alerts)"
                             value={webhookName}
                             onChange={(e) => setWebhookName(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                         <select
+                            aria-label="Target Channel"
                             value={webhookChannel}
                             onChange={(e) => setWebhookChannel(e.target.value)}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                         >
                             {channels.map((ch) => (
                                 <option key={ch.id} value={ch.name}>
@@ -454,7 +539,8 @@ export default function Admin() {
                         </select>
                         <button
                             type="submit"
-                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                            aria-label="Generate Webhook Token"
+                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
                         >
                             + Generate Webhook Token
                         </button>
@@ -472,56 +558,68 @@ export default function Admin() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {webhooks.map((wh) => (
-                                    <tr key={wh.id}>
-                                        <td className="px-4 py-3">
-                                            <p className="font-medium text-slate-900">{wh.name}</p>
-                                            <p className="text-xs text-slate-400">
-                                                Last event: {wh.lastTriggered}
-                                            </p>
-                                        </td>
-                                        <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                                            #{wh.targetChannel}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-2">
-                                                <code className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-800">
-                                                    {wh.secretKey}
-                                                </code>
-                                                <button
-                                                    onClick={() => copySecret(wh.id, wh.secretKey)}
-                                                    className="text-xs font-medium text-emerald-600 hover:underline"
-                                                >
-                                                    {copiedId === wh.id ? "Copied" : "Copy"}
-                                                </button>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span
-                                                className={`rounded-full px-2 py-0.5 text-xs font-medium ${wh.active
-                                                        ? "bg-emerald-50 text-emerald-700"
-                                                        : "bg-slate-100 text-slate-500"
-                                                    }`}
-                                            >
-                                                {wh.active ? "Active" : "Paused"}
-                                            </span>
-                                        </td>
-                                        <td className="space-x-2 px-4 py-3 text-right">
-                                            <button
-                                                onClick={() => rotateWebhookKey(wh.id)}
-                                                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
-                                            >
-                                                Rotate Key
-                                            </button>
-                                            <button
-                                                onClick={() => toggleWebhookActive(wh.id)}
-                                                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
-                                            >
-                                                {wh.active ? "Pause" : "Enable"}
-                                            </button>
+                                {webhooks.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                                            No webhook integrations found. Generate one above to get started.
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    webhooks.map((wh) => (
+                                        <tr key={wh.id}>
+                                            <td className="px-4 py-3">
+                                                <p className="font-medium text-slate-900">{wh.name}</p>
+                                                <p className="text-xs text-slate-400">
+                                                    Last event: {wh.lastTriggered}
+                                                </p>
+                                            </td>
+                                            <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                                                #{wh.targetChannel}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <div className="flex items-center gap-2">
+                                                    <code className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-800">
+                                                        {wh.secretKey}
+                                                    </code>
+                                                    <button
+                                                        onClick={() => copySecret(wh.id, wh.secretKey)}
+                                                        aria-label={`Copy secret key for ${wh.name}`}
+                                                        className="text-xs font-medium text-emerald-600 hover:underline focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                                    >
+                                                        {copiedId === wh.id ? "Copied" : "Copy"}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span
+                                                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                                        wh.active
+                                                            ? "bg-emerald-50 text-emerald-700"
+                                                            : "bg-slate-100 text-slate-500"
+                                                    }`}
+                                                >
+                                                    {wh.active ? "Active" : "Paused"}
+                                                </span>
+                                            </td>
+                                            <td className="space-x-2 px-4 py-3 text-right">
+                                                <button
+                                                    onClick={() => rotateWebhookKey(wh.id)}
+                                                    aria-label={`Rotate key for ${wh.name}`}
+                                                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                                                >
+                                                    Rotate Key
+                                                </button>
+                                                <button
+                                                    onClick={() => toggleWebhookActive(wh.id)}
+                                                    aria-label={`${wh.active ? "Pause" : "Enable"} webhook ${wh.name}`}
+                                                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                                                >
+                                                    {wh.active ? "Pause" : "Enable"}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
