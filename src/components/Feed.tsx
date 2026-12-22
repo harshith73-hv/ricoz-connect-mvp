@@ -1,12 +1,14 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, CreditCard, ExternalLink, GitBranch, Info, Send, Siren, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Avatar } from "./AppShell";
-import { USERS, formatTime, useStore, type Post } from "@/lib/store";
+import { USERS, CURRENT_USER, formatTime, useStore, type Post, type Priority } from "@/lib/store";
 
 const TAGS = ["Message", "Update", "Announcement"];
 
 export function Feed({ channelId }: { channelId: string }) {
-  const { posts, addPost, search } = useStore();
+  const { 
+  posts, addPost, search } = useStore();
   const [body, setBody] = useState("");
   const [tag, setTag] = useState("Message");
   const endRef = useRef<HTMLDivElement>(null);
@@ -92,8 +94,32 @@ const SRC_ICON: Record<string, typeof Zap> = { GitHub: GitBranch, Stripe: Credit
 
 function SystemPost({ post }: { post: Extract<Post, { kind: "system" }> }) {
   const [open, setOpen] = useState(false);
+  const { tasks, addTask } = useStore();
   const s = SEV[post.severity];
   const SrcIcon = SRC_ICON[post.source] ?? Zap;
+
+  const taskTitle = `[${post.source}] ${post.title}`;
+  const existingTask = tasks.find((t) => t.title === taskTitle);
+
+  const handleConvertToTask = () => {
+    if (existingTask) return;
+    const priorityMap: Record<string, Priority> = {
+      critical: "High",
+      warning: "High",
+      info: "Medium",
+      success: "Low",
+    };
+    const priority = priorityMap[post.severity] || "Medium";
+    const due = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+    addTask({
+      title: taskTitle,
+      assignee: CURRENT_USER.name,
+      priority,
+      due,
+      status: "todo",
+    });
+  };
+
   return (
     <article className="rounded-lg border border-system-border bg-system p-4 font-sans">
       <div className="flex items-start gap-3">
@@ -110,7 +136,7 @@ function SystemPost({ post }: { post: Extract<Post, { kind: "system" }> }) {
           </div>
           <h3 className="mt-1.5 text-sm font-semibold">{post.title}</h3>
           <p className="mt-1 whitespace-pre-wrap font-mono text-xs leading-relaxed text-muted-foreground">{post.body}</p>
-          <div className="mt-2 flex gap-3 text-xs">
+          <div className="mt-2 flex gap-3 text-xs items-center">
             {post.link && (
               <a href={post.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
                 View source <ExternalLink className="h-3 w-3" />
@@ -119,6 +145,15 @@ function SystemPost({ post }: { post: Extract<Post, { kind: "system" }> }) {
             {post.payload != null && (
               <button onClick={() => setOpen(!open)} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
                 Payload <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
+              </button>
+            )}
+            {existingTask ? (
+              <Link to="/tasks" className="inline-flex items-center gap-1 text-success hover:underline font-medium">
+                <CheckCircle2 className="h-3 w-3" /> Added to Kanban
+              </Link>
+            ) : (
+              <button onClick={handleConvertToTask} className="inline-flex items-center gap-1 text-primary hover:underline font-medium">
+                Convert to Task
               </button>
             )}
           </div>
