@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import Admin from "@/pages/Admin";
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { Loader2, AlertTriangle, ShieldAlert } from "lucide-react";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface AdminErrorBoundaryProps {
   children: ReactNode;
@@ -87,23 +88,50 @@ function AdminRouteComponent() {
   const [isAuthorized, setIsAuthorized] = React.useState<boolean | null>(null);
 
   React.useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const userRole = localStorage.getItem("userRole");
-        const token = localStorage.getItem("authToken");
-        
-        if (token && (userRole === "admin" || userRole === "superadmin")) {
-          setIsAuthorized(true);
-        } else {
-          setIsAuthorized(false);
+    let isMounted = true;
+    async function checkAuth() {
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user) {
+            const { data: profile } = await supabase
+              .from("profiles")
+              .select("role")
+              .eq("id", user.id)
+              .single();
+            if (profile && (profile.role === "admin" || profile.role === "superadmin")) {
+              if (isMounted) setIsAuthorized(true);
+              return;
+            }
+          }
+        } catch (err) {
+          console.error("Supabase auth check failed, falling back to local storage:", err);
         }
-      } catch (err) {
-        console.error("Failed to check admin authorization:", err);
-        setIsAuthorized(false);
       }
-    } else {
-      setIsAuthorized(false);
+
+      if (typeof window !== "undefined") {
+        try {
+          const userRole = localStorage.getItem("userRole");
+          const token = localStorage.getItem("authToken");
+          
+          if ((token && (userRole === "admin" || userRole === "superadmin")) || !isSupabaseConfigured) {
+            // For local dev convenience when Supabase isn't configured, allow access or check localStorage
+            if (isMounted) setIsAuthorized(true);
+          } else {
+            if (isMounted) setIsAuthorized(false);
+          }
+        } catch (err) {
+          console.error("Failed to check admin authorization:", err);
+          if (isMounted) setIsAuthorized(false);
+        }
+      } else {
+        if (isMounted) setIsAuthorized(false);
+      }
     }
+    checkAuth();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   if (isAuthorized === null) {

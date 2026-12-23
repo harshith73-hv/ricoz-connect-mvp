@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { NormalizedEvent, Severity } from "./webhook";
+import { supabase, isSupabaseConfigured } from "./supabase";
 
 export type Channel = { id: string; name: string; description: string };
 export type User = { id: string; name: string; role: string; initials: string };
@@ -85,7 +86,7 @@ const StoreCtx = createContext<Ctx | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && !isSupabaseConfigured) {
       try {
         const raw = localStorage.getItem(KEY);
         if (raw) {
@@ -98,43 +99,165 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState("");
 
+  // Fetch initial data from Supabase if configured
   useEffect(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const raw = localStorage.getItem(KEY);
-        if (raw) setState(JSON.parse(raw));
+    let isMounted = true;
+    async function loadData() {
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const [channelsRes, postsRes, tasksRes] = await Promise.all([
+            supabase.from("channels").select("*"),
+            supabase.from("posts").select("*"),
+            supabase.from("tasks").select("*"),
+          ]);
+
+          if (isMounted) {
+            setState((prev) => ({
+              ...prev,
+              channels: channelsRes.data && channelsRes.data.length > 0 ? channelsRes.data : prev.channels,
+              posts: postsRes.data && postsRes.data.length > 0 ? postsRes.data : prev.posts,
+              tasks: tasksRes.data && tasksRes.data.length > 0 ? tasksRes.data : prev.tasks,
+            }));
+          }
+        } catch (err) {
+          console.error("Failed to load from Supabase, falling back to local/seed:", err);
+        }
       }
-    } catch {}
-    setLoaded(true);
+      setLoaded(true);
+    }
+    loadData();
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  // Supabase Realtime subscriptions
   useEffect(() => {
-    if (loaded && typeof window !== "undefined") {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const channel = supabase
+      .channel("public-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, (payload) => {
+        if (payload.eventType === "INSERT") {
+          setState((s) => ({ ...s, tasks: [...s.tasks.filter((t) => t.id !== payload.new.id), payload.new as Task] }));
+        } else if (payload.eventType === "UPDATE") {
+          setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === payload.new.id ? (payload.new as Task) : t)) }));
+        } else if (payload.eventType === "DELETE") {
+          setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== payload.old.id) }));
+        }
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (payload) => {
+        if (payload.eventType === "INSERT") {
+          setState((s) => ({ ...s, posts: [...s.posts.filter((p) => p.id !== payload.new.id), payload.new as Post] }));
+        }
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "channels" }, (payload) => {
+        if (payload.eventType === "INSERT") {
+          setState((s) => ({ ...s, channels: [...s.channels.filter((c) => c.id !== payload.new.id), payload.new as Channel] }));
+        }
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loaded && typeof window !== "undefined" && !isSupabaseConfigured) {
       try {
         localStorage.setItem(KEY, JSON.stringify(state));
       } catch {}
     }
   }, [state, loaded]);
 
-  const addPost = useCallback((channelId: string, body: string, tag?: string) => {
-    setState((s) => ({ ...s, posts: [...s.posts, { id: uid(), channelId, kind: "user", authorId: CURRENT_USER.id, body, tag, createdAt: new Date().toISOString() }] }));
+  const addPost = useCallback(async (channelId: string, body: string, tag?: string) => {
+    const newPost: Post = { id: uid(), channelId, kind: "user", authorId: CURRENT_USER.id, body, tag, createdAt: new Date().toISOString() };
+    setState((s) => ({ ...s, posts: [...s.posts, newPost] }));
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from("posts").insert(newPost);
+      } catch (err) {
+        console.error("Failed to insert post to Supabase:", err);
+      }
+    }
   }, []);
-  const addSystemPost = useCallback((e: NormalizedEvent, payload: unknown) => {
-    setState((s) => ({
-      ...s,
-      posts: [...s.posts, { id: uid(), channelId: "dev-alerts", kind: "system", source: e.source, title: e.title, body: e.message, severity: e.severity, link: e.link, payload, createdAt: new Date().toISOString() }],
-    }));
+
+  const addSystemPost = useCallback(async (e: NormalizedEvent, payload: unknown) => {
+    const newPost: Post = {
+      id: uid(),
+      channelId: "dev-alerts",
+      kind: "system",
+      source: e.source,
+      title: e.title,
+      body: e.message,
+      severity: e.severity,
+      link: e.link,
+      payload,
+      createdAt: new Date().toISOString(),
+    };
+    setState((s) => ({ ...s, posts: [...s.posts, newPost] }));
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from("posts").insert(newPost);
+      } catch (err) {
+        console.error("Failed to insert system post to Supabase:", err);
+      }
+    }
   }, []);
+
   const logDelivery = useCallback((d: Omit<Delivery, "id" | "at">) => {
     setState((s) => ({ ...s, deliveries: [{ ...d, id: uid(), at: new Date().toISOString() }, ...s.deliveries].slice(0, 20) }));
   }, []);
-  const addTask = useCallback((t: Omit<Task, "id">) => setState((s) => ({ ...s, tasks: [...s.tasks, { ...t, id: uid() }] })), []);
-  const moveTask = useCallback((id: string, status: Status) => setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, status } : t)) })), []);
-  const deleteTask = useCallback((id: string) => setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) })), []);
-  const addChannel = useCallback((name: string) => {
+
+  const addTask = useCallback(async (t: Omit<Task, "id">) => {
+    const newTask: Task = { ...t, id: uid() };
+    setState((s) => ({ ...s, tasks: [...s.tasks, newTask] }));
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from("tasks").insert(newTask);
+      } catch (err) {
+        console.error("Failed to insert task to Supabase:", err);
+      }
+    }
+  }, []);
+
+  const moveTask = useCallback(async (id: string, status: Status) => {
+    setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, status } : t)) }));
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from("tasks").update({ status }).eq("id", id);
+      } catch (err) {
+        console.error("Failed to update task status in Supabase:", err);
+      }
+    }
+  }, []);
+
+  const deleteTask = useCallback(async (id: string) => {
+    setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) }));
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from("tasks").delete().eq("id", id);
+      } catch (err) {
+        console.error("Failed to delete task in Supabase:", err);
+      }
+    }
+  }, []);
+
+  const addChannel = useCallback(async (name: string) => {
     const id = name.toLowerCase().trim().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
-    setState((s) => (s.channels.some((c) => c.id === id) ? s : { ...s, channels: [...s.channels, { id, name: id, description: "New channel" }] }));
+    const newChannel: Channel = { id, name: id, description: "New channel" };
+    setState((s) => (s.channels.some((c) => c.id === id) ? s : { ...s, channels: [...s.channels, newChannel] }));
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from("channels").upsert(newChannel);
+      } catch (err) {
+        console.error("Failed to upsert channel in Supabase:", err);
+      }
+    }
     return id;
   }, []);
+
   const reset = useCallback(() => {
     if (typeof window !== "undefined") {
       try {

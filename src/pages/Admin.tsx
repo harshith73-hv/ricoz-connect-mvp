@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 export interface TeamMember {
     id: string;
@@ -51,7 +52,7 @@ export default function Admin() {
     const [activeTab, setActiveTab] = useState<"users" | "channels" | "webhooks">("users");
 
     const [members, setMembers] = useState<TeamMember[]>(() => {
-        if (typeof window === "undefined") return INITIAL_MEMBERS;
+        if (typeof window === "undefined" || isSupabaseConfigured) return INITIAL_MEMBERS;
         try {
             const saved = localStorage.getItem("ricoz_admin_members");
             return saved ? JSON.parse(saved) : INITIAL_MEMBERS;
@@ -61,7 +62,7 @@ export default function Admin() {
     });
 
     const [channels, setChannels] = useState<WorkspaceChannel[]>(() => {
-        if (typeof window === "undefined") return INITIAL_CHANNELS;
+        if (typeof window === "undefined" || isSupabaseConfigured) return INITIAL_CHANNELS;
         try {
             const saved = localStorage.getItem("ricoz_admin_channels");
             return saved ? JSON.parse(saved) : INITIAL_CHANNELS;
@@ -71,7 +72,7 @@ export default function Admin() {
     });
 
     const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>(() => {
-        if (typeof window === "undefined") return INITIAL_WEBHOOKS;
+        if (typeof window === "undefined" || isSupabaseConfigured) return INITIAL_WEBHOOKS;
         try {
             const saved = localStorage.getItem("ricoz_admin_webhooks");
             return saved ? JSON.parse(saved) : INITIAL_WEBHOOKS;
@@ -79,6 +80,60 @@ export default function Admin() {
             return INITIAL_WEBHOOKS;
         }
     });
+
+    // Fetch from Supabase on mount if configured
+    useEffect(() => {
+        let isMounted = true;
+        async function fetchAdminData() {
+            if (isSupabaseConfigured && supabase) {
+                try {
+                    const [membersRes, channelsRes, webhooksRes] = await Promise.all([
+                        supabase.from("profiles").select("*"),
+                        supabase.from("channels").select("*"),
+                        supabase.from("webhooks").select("*"),
+                    ]);
+
+                    if (isMounted) {
+                        if (membersRes.data && membersRes.data.length > 0) {
+                            setMembers(membersRes.data.map((m: any) => ({
+                                id: m.id,
+                                name: m.name || m.full_name || "User",
+                                email: m.email || "",
+                                department: m.department || "Engineering",
+                                role: m.role || "member",
+                                status: m.status || "active",
+                            })));
+                        }
+                        if (channelsRes.data && channelsRes.data.length > 0) {
+                            setChannels(channelsRes.data.map((c: any) => ({
+                                id: c.id,
+                                name: c.name,
+                                description: c.description || "",
+                                visibility: c.visibility || "public",
+                                createdAt: c.createdAt || c.created_at || new Date().toISOString().slice(0, 10),
+                            })));
+                        }
+                        if (webhooksRes.data && webhooksRes.data.length > 0) {
+                            setWebhooks(webhooksRes.data.map((w: any) => ({
+                                id: w.id,
+                                name: w.name,
+                                targetChannel: w.targetChannel || w.target_channel || "dev-alerts",
+                                secretKey: w.secretKey || w.secret_key || "",
+                                active: w.active ?? true,
+                                lastTriggered: w.lastTriggered || w.last_triggered || "Never",
+                            })));
+                        }
+                    }
+                } catch (err) {
+                    console.error("Failed to fetch admin data from Supabase:", err);
+                }
+            }
+        }
+        fetchAdminData();
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     const [inviteName, setInviteName] = useState("");
     const [inviteEmail, setInviteEmail] = useState("");
@@ -93,7 +148,7 @@ export default function Admin() {
     const [copiedId, setCopiedId] = useState<string | null>(null);
 
     useEffect(() => {
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && !isSupabaseConfigured) {
             try {
                 localStorage.setItem("ricoz_admin_members", JSON.stringify(members));
             } catch {}
@@ -101,7 +156,7 @@ export default function Admin() {
     }, [members]);
 
     useEffect(() => {
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && !isSupabaseConfigured) {
             try {
                 localStorage.setItem("ricoz_admin_channels", JSON.stringify(channels));
             } catch {}
@@ -109,46 +164,85 @@ export default function Admin() {
     }, [channels]);
 
     useEffect(() => {
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && !isSupabaseConfigured) {
             try {
                 localStorage.setItem("ricoz_admin_webhooks", JSON.stringify(webhooks));
             } catch {}
         }
     }, [webhooks]);
 
-    const handleAddMember = (e: React.FormEvent) => {
+    const handleAddMember = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!inviteName.trim() || !inviteEmail.trim()) return;
-        setMembers((prev) => [
-            ...prev,
-            {
-                id: crypto.randomUUID(),
-                name: inviteName.trim(),
-                email: inviteEmail.trim(),
-                department: inviteDept,
-                role: "member",
-                status: "active",
-            },
-        ]);
+        const newMember: TeamMember = {
+            id: crypto.randomUUID(),
+            name: inviteName.trim(),
+            email: inviteEmail.trim(),
+            department: inviteDept,
+            role: "member",
+            status: "active",
+        };
+        setMembers((prev) => [...prev, newMember]);
         setInviteName("");
         setInviteEmail("");
+
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("profiles").insert({
+                    id: newMember.id,
+                    name: newMember.name,
+                    email: newMember.email,
+                    department: newMember.department,
+                    role: newMember.role,
+                    status: newMember.status,
+                });
+            } catch (err) {
+                console.error("Failed to insert member into Supabase profiles:", err);
+            }
+        }
     };
 
-    const toggleUserRole = (id: string) => {
+    const toggleUserRole = async (id: string) => {
+        let updatedRole: "admin" | "member" = "admin";
         setMembers((prev) =>
-            prev.map((m) => (m.id === id ? { ...m, role: m.role === "admin" ? "member" : "admin" } : m))
+            prev.map((m) => {
+                if (m.id === id) {
+                    updatedRole = m.role === "admin" ? "member" : "admin";
+                    return { ...m, role: updatedRole };
+                }
+                return m;
+            })
         );
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("profiles").update({ role: updatedRole }).eq("id", id);
+            } catch (err) {
+                console.error("Failed to update user role in Supabase:", err);
+            }
+        }
     };
 
-    const toggleUserStatus = (id: string) => {
+    const toggleUserStatus = async (id: string) => {
+        let updatedStatus: "active" | "suspended" = "active";
         setMembers((prev) =>
-            prev.map((m) =>
-                m.id === id ? { ...m, status: m.status === "active" ? "suspended" : "active" } : m
-            )
+            prev.map((m) => {
+                if (m.id === id) {
+                    updatedStatus = m.status === "active" ? "suspended" : "active";
+                    return { ...m, status: updatedStatus };
+                }
+                return m;
+            })
         );
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("profiles").update({ status: updatedStatus }).eq("id", id);
+            } catch (err) {
+                console.error("Failed to update user status in Supabase:", err);
+            }
+        }
     };
 
-    const handleCreateChannel = (e: React.FormEvent) => {
+    const handleCreateChannel = async (e: React.FormEvent) => {
         e.preventDefault();
         const formatted = channelName
             .trim()
@@ -156,54 +250,102 @@ export default function Admin() {
             .replace(/\s+/g, "-")
             .replace(/[^a-z0-9-]/g, "");
         if (!formatted) return;
-        setChannels((prev) => [
-            ...prev,
-            {
-                id: crypto.randomUUID(),
-                name: formatted,
-                description: channelDesc.trim() || "Team workspace channel",
-                visibility: channelVis,
-                createdAt: new Date().toISOString().split("T")[0],
-            },
-        ]);
+        const newChan: WorkspaceChannel = {
+            id: crypto.randomUUID(),
+            name: formatted,
+            description: channelDesc.trim() || "Team workspace channel",
+            visibility: channelVis,
+            createdAt: new Date().toISOString().slice(0, 10),
+        };
+        setChannels((prev) => [...prev, newChan]);
         setChannelName("");
         setChannelDesc("");
+
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("channels").insert(newChan);
+            } catch (err) {
+                console.error("Failed to insert channel into Supabase:", err);
+            }
+        }
     };
 
-    const deleteChannel = (id: string) => {
+    const deleteChannel = async (id: string) => {
         setChannels((prev) => prev.filter((c) => c.id !== id));
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("channels").delete().eq("id", id);
+            } catch (err) {
+                console.error("Failed to delete channel from Supabase:", err);
+            }
+        }
     };
 
     const generateKey = () =>
         `rc_wh_live_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
-    const handleCreateWebhook = (e: React.FormEvent) => {
+    const handleCreateWebhook = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!webhookName.trim()) return;
-        setWebhooks((prev) => [
-            {
-                id: crypto.randomUUID(),
-                name: webhookName.trim(),
-                targetChannel: webhookChannel,
-                secretKey: generateKey(),
-                active: true,
-                lastTriggered: "Never",
-            },
-            ...prev,
-        ]);
+        const newWebhook: WebhookEndpoint = {
+            id: crypto.randomUUID(),
+            name: webhookName.trim(),
+            targetChannel: webhookChannel,
+            secretKey: generateKey(),
+            active: true,
+            lastTriggered: "Never",
+        };
+        setWebhooks((prev) => [newWebhook, ...prev]);
         setWebhookName("");
+
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("webhooks").insert({
+                    id: newWebhook.id,
+                    name: newWebhook.name,
+                    target_channel: newWebhook.targetChannel,
+                    secret_key: newWebhook.secretKey,
+                    active: newWebhook.active,
+                    last_triggered: newWebhook.lastTriggered,
+                });
+            } catch (err) {
+                console.error("Failed to insert webhook into Supabase:", err);
+            }
+        }
     };
 
-    const rotateWebhookKey = (id: string) => {
+    const rotateWebhookKey = async (id: string) => {
+        const newKey = generateKey();
         setWebhooks((prev) =>
-            prev.map((w) => (w.id === id ? { ...w, secretKey: generateKey() } : w))
+            prev.map((w) => (w.id === id ? { ...w, secretKey: newKey } : w))
         );
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("webhooks").update({ secret_key: newKey }).eq("id", id);
+            } catch (err) {
+                console.error("Failed to rotate webhook key in Supabase:", err);
+            }
+        }
     };
 
-    const toggleWebhookActive = (id: string) => {
+    const toggleWebhookActive = async (id: string) => {
+        let updatedActive = true;
         setWebhooks((prev) =>
-            prev.map((w) => (w.id === id ? { ...w, active: !w.active } : w))
+            prev.map((w) => {
+                if (w.id === id) {
+                    updatedActive = !w.active;
+                    return { ...w, active: updatedActive };
+                }
+                return w;
+            })
         );
+        if (isSupabaseConfigured && supabase) {
+            try {
+                await supabase.from("webhooks").update({ active: updatedActive }).eq("id", id);
+            } catch (err) {
+                console.error("Failed to toggle webhook state in Supabase:", err);
+            }
+        }
     };
 
     const copySecret = (id: string, key: string) => {
@@ -219,13 +361,13 @@ export default function Admin() {
         const currentIndex = tabs.indexOf(currentTabId);
         if (e.key === "ArrowRight") {
             e.preventDefault();
-            const nextTab = tabs[(currentIndex + 1) % tabs.length];
+            const nextTab = tabs[(currentIndex + 1) % tabs.length]!;
             setActiveTab(nextTab);
             const el = document.getElementById(`tab-${nextTab}`);
             el?.focus();
         } else if (e.key === "ArrowLeft") {
             e.preventDefault();
-            const prevTab = tabs[(currentIndex - 1 + tabs.length) % tabs.length];
+            const prevTab = tabs[(currentIndex - 1 + tabs.length) % tabs.length]!;
             setActiveTab(prevTab);
             const el = document.getElementById(`tab-${prevTab}`);
             el?.focus();
@@ -246,7 +388,7 @@ export default function Admin() {
                         </button>
                         <h1 className="text-xl font-semibold">Workspace Admin Console</h1>
                         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                            Admin Access
+                            Admin Access {isSupabaseConfigured ? "(Supabase)" : "(Local)"}
                         </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
