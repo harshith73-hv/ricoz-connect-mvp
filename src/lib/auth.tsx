@@ -41,35 +41,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     if (!isSupabaseConfigured || !supabase) {
-      // Fallback when Supabase is not configured
+      // Fallback when Supabase is not configured: keep user null unless explicitly saved in localStorage
       try {
         const localUser = localStorage.getItem("authUser");
-        if (localUser) {
-          setUser(JSON.parse(localUser));
-        } else {
-          // Default demo user for local preview
-          setUser({
-            id: "local-user-1",
-            name: "Harshith S.",
-            email: "harshithsurugu74@gmail.com",
-            initials: "HS",
-            role: "admin",
-          });
-        }
+        setUser(localUser ? JSON.parse(localUser) : null);
       } catch {
-        setUser({
-          id: "local-user-1",
-          name: "Harshith S.",
-          email: "harshithsurugu74@gmail.com",
-          initials: "HS",
-          role: "admin",
-        });
+        setUser(null);
       }
       setLoading(false);
       return;
     }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       setLoading(false);
       const authUser = session?.user;
 
