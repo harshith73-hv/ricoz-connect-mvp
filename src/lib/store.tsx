@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+﻿import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { NormalizedEvent, Severity } from "./webhook";
 import { supabase, isSupabaseConfigured } from "./supabase";
 
@@ -42,14 +42,14 @@ const SEED: State = {
     { id: "dev-alerts", name: "dev-alerts", description: "Automated events from connected tools" },
   ],
   posts: [
-    { id: "p1", channelId: "general", kind: "user", authorId: "u2", tag: "Announcement", body: "Q4 kickoff is Monday at 10:00. Agenda and pre-reads are in the shared drive — please skim before the call.", createdAt: h(8) },
-    { id: "p2", channelId: "general", kind: "user", authorId: "u3", body: "New brand guidelines are live 🎨 Shout if anything looks off in your product area.", createdAt: h(10) },
-    { id: "p3", channelId: "general", kind: "user", authorId: "u4", tag: "Update", body: "Planned maintenance window tonight 23:00–23:30 UTC. No customer impact expected.", createdAt: h(13) },
+    { id: "p1", channelId: "general", kind: "user", authorId: "u2", tag: "Announcement", body: "Q4 kickoff is Monday at 10:00. Agenda and pre-reads are in the shared drive â€” please skim before the call.", createdAt: h(8) },
+    { id: "p2", channelId: "general", kind: "user", authorId: "u3", body: "New brand guidelines are live ðŸŽ¨ Shout if anything looks off in your product area.", createdAt: h(10) },
+    { id: "p3", channelId: "general", kind: "user", authorId: "u4", tag: "Update", body: "Planned maintenance window tonight 23:00â€“23:30 UTC. No customer impact expected.", createdAt: h(13) },
     { id: "p4", channelId: "product", kind: "user", authorId: "u1", tag: "Update", body: "Spec for the Approvals workflow is ready for review. Targeting beta in two sprints.", createdAt: h(9) },
-    { id: "p5", channelId: "product", kind: "user", authorId: "u3", body: "Uploaded three onboarding flow variants — leaning toward option B.", createdAt: h(12) },
-    { id: "p6", channelId: "dev-alerts", kind: "system", source: "GitHub", severity: "info", title: "priya.n pushed 3 commits to main", body: "• feat: kanban column limits\n• fix: feed pagination\n• chore: bump deps", createdAt: h(11) },
+    { id: "p5", channelId: "product", kind: "user", authorId: "u3", body: "Uploaded three onboarding flow variants â€” leaning toward option B.", createdAt: h(12) },
+    { id: "p6", channelId: "dev-alerts", kind: "system", source: "GitHub", severity: "info", title: "priya.n pushed 3 commits to main", body: "â€¢ feat: kanban column limits\nâ€¢ fix: feed pagination\nâ€¢ chore: bump deps", createdAt: h(11) },
     { id: "p7", channelId: "dev-alerts", kind: "system", source: "Datadog", severity: "warning", title: "Disk usage above 85% on db-replica-2", body: "Volume /data at 87%. Auto-cleanup scheduled.", createdAt: h(12) },
-    { id: "p8", channelId: "dev-alerts", kind: "system", source: "Stripe", severity: "success", title: "Payment received: USD 1,299.00", body: "billing@northwind.io — Team plan, annual", createdAt: h(14) },
+    { id: "p8", channelId: "dev-alerts", kind: "system", source: "Stripe", severity: "success", title: "Payment received: USD 1,299.00", body: "billing@northwind.io â€” Team plan, annual", createdAt: h(14) },
   ],
   tasks: [
     { id: "t1", title: "Finalize Q4 OKRs", assignee: "Harshith S.", priority: "High", due: "2026-10-07", status: "todo" },
@@ -79,7 +79,7 @@ type Ctx = State & {
   addTask: (t: Omit<Task, "id">) => void;
   moveTask: (id: string, status: Status) => void;
   deleteTask: (id: string) => void;
-  addChannel: (name: string) => string;
+  addChannel: (name: string) => string | Promise<string>;
   reset: () => void;
 };
 const StoreCtx = createContext<Ctx | null>(null);
@@ -139,27 +139,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .channel("public-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, (payload) => {
         if (payload.eventType === "INSERT") {
-          setState((s) => ({ ...s, tasks: [...s.tasks.filter((t) => t.id !== payload.new.id), payload.new as Task] }));
+          setState((s) => ({ ...s, tasks: [...s.tasks.filter((t) => t.id !== payload.new['id']), payload.new as Task] }));
         } else if (payload.eventType === "UPDATE") {
-          setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === payload.new.id ? (payload.new as Task) : t)) }));
+          setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === payload.new['id'] ? (payload.new as Task) : t)) }));
         } else if (payload.eventType === "DELETE") {
-          setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== payload.old.id) }));
+          setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== payload.old['id']) }));
         }
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (payload) => {
         if (payload.eventType === "INSERT") {
-          setState((s) => ({ ...s, posts: [...s.posts.filter((p) => p.id !== payload.new.id), payload.new as Post] }));
+          setState((s) => ({ ...s, posts: [...s.posts.filter((p) => p.id !== payload.new['id']), payload.new as Post] }));
         }
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "channels" }, (payload) => {
         if (payload.eventType === "INSERT") {
-          setState((s) => ({ ...s, channels: [...s.channels.filter((c) => c.id !== payload.new.id), payload.new as Channel] }));
+          setState((s) => ({ ...s, channels: [...s.channels.filter((c) => c.id !== payload.new['id']), payload.new as Channel] }));
         }
       })
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      supabase?.removeChannel(channel);
     };
   }, []);
 
@@ -284,3 +284,5 @@ export function formatTime(iso: string) {
   const d = new Date(iso);
   return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+

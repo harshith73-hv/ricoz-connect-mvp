@@ -1,103 +1,179 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
-import { useRouter } from "@tanstack/react-router";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
-export type AccountIdentity = {
+export type AuthIdentity = {
   id: string;
-  name: string;
   email: string;
+  name: string;
   initials: string;
-  role?: string;
+  role: "admin" | "member";
 };
 
 type AuthContextValue = {
-  user: AccountIdentity | null;
+  user: AuthIdentity | null;
   loading: boolean;
+  setLocalUser: (user: AuthIdentity | null) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function identityFromAuthUser(authUser: SupabaseUser): AccountIdentity {
-  const metadataName = authUser.user_metadata?.["display_name"];
-  const fallbackName = authUser.email?.split("@")[0] ?? "Workspace member";
-  const name = typeof metadataName === "string" && metadataName.trim() ? metadataName.trim() : fallbackName;
-  const initials = name
+function makeInitials(name: string): string {
+  const parts = name
+    .trim()
     .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+    .filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return (parts[0] ?? "U").slice(0, 2).toUpperCase();
+  return `${parts[0]?.[0] ?? ""}${parts[parts.length - 1]?.[0] ?? ""}`.toUpperCase();
+}
 
-  return { id: authUser.id, name, email: authUser.email ?? "", initials: initials || "RC" };
+function identityFromAuthUser(authUser: SupabaseUser): AuthIdentity {
+  const email = authUser.email ?? "";
+  const rawName =
+    (typeof authUser.user_metadata?.["display_name"] === "string" &&
+      authUser.user_metadata["display_name"]) ||
+    (typeof authUser.user_metadata?.["full_name"] === "string" &&
+      authUser.user_metadata["full_name"]) ||
+    email.split("@")[0] ||
+    "User";
+
+  const role =
+    authUser.user_metadata?.["role"] === "admin" ? "admin" : "member";
+
+  return {
+    id: authUser.id,
+    email,
+    name: rawName,
+    initials: makeInitials(rawName),
+    role,
+  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const [user, setUser] = useState<AccountIdentity | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<AuthIdentity | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;
+    const client = supabase;
 
-    if (!isSupabaseConfigured || !supabase) {
-      // Fallback when Supabase is not configured: keep user null unless explicitly saved in localStorage
-      try {
-        const localUser = localStorage.getItem("authUser");
-        setUser(localUser ? JSON.parse(localUser) : null);
-      } catch {
-        setUser(null);
+    const loadProfile = (authUser: SupabaseUser | null) => {
+      if (!authUser) {
+        if (active) setUser(null);
+        return;
       }
-      setLoading(false);
-      return;
+
+      const fallbackIdentity = identityFromAuthUser(authUser);
+      if (active) setUser(fallbackIdentity);
+
+      if (!client) return;
+
+      void Promise.resolve().then(async () => {
+        const { data, error } = await client
+          .from("profiles")
+          .select("display_name, role")
+          .eq("id", authUser.id)
+          .maybeSingle();
+
+        if (!active || error || !data) return;
+
+        setUser((current) => {
+          if (current?.id !== authUser.id) return current;
+          const displayName =
+            typeof data.display_name === "string" && data.display_name.trim()
+              ? data.display_name.trim()
+              : current.name;
+          const role: "admin" | "member" =
+            data.role === "admin" ? "admin" : current.role;
+
+          return {
+            ...current,
+            name: displayName,
+            initials: makeInitials(displayName),
+            role,
+          };
+        });
+      });
+    };
+
+    if (!isSupabaseConfigured || !client) {
+      if (typeof window !== "undefined") {
+        try {
+          const saved = localStorage.getItem("authUser");
+          if (saved && active) {
+            setUser(JSON.parse(saved) as AuthIdentity);
+          } else if (active) {
+            setUser(null);
+          }
+        } catch {
+          if (active) setUser(null);
+        }
+      }
+      if (active) setLoading(false);
+      return () => {
+        active = false;
+      };
     }
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    client.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        loadProfile(data.session?.user ?? null);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (active) {
+          setUser(null);
+          setLoading(false);
+        }
+      });
+
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      loadProfile(session?.user ?? null);
       setLoading(false);
-      const authUser = session?.user;
-
-      if (!authUser) {
-        setUser(null);
-      } else {
-        const fallbackIdentity = identityFromAuthUser(authUser);
-        setUser(fallbackIdentity);
-        void Promise.resolve().then(async () => {
-          const { data, error } = await supabase
-            .from("profiles")
-            .select("display_name, role")
-            .eq("id", authUser.id)
-            .maybeSingle();
-
-          if (!active || error) return;
-          setUser((current) => {
-            if (current?.id !== authUser.id) return current;
-            return {
-              ...current,
-              name: data?.display_name?.trim() ? data.display_name : current.name,
-              role: data?.role ?? current.role,
-            };
-          });
-        });
-      }
-
-      if (_event === "SIGNED_IN" || _event === "SIGNED_OUT" || _event === "USER_UPDATED") {
-        void router.invalidate();
-      }
     });
 
     return () => {
       active = false;
-      subscription.unsubscribe();
+      listener.subscription.unsubscribe();
     };
-  }, [router]);
+  }, []);
 
-  return <AuthContext.Provider value={{ user, loading }}>{children}</AuthContext.Provider>;
+  const setLocalUser = (nextUser: AuthIdentity | null) => {
+    setUser(nextUser);
+    if (typeof window !== "undefined") {
+      try {
+        if (nextUser) {
+          localStorage.setItem("authUser", JSON.stringify(nextUser));
+        } else {
+          localStorage.removeItem("authUser");
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, loading, setLocalUser }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth must be used within AuthProvider");
-  return context;
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used inside <AuthProvider>");
+  }
+  return ctx;
 }

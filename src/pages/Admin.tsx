@@ -29,111 +29,99 @@ export interface WebhookEndpoint {
 }
 
 const INITIAL_MEMBERS: TeamMember[] = [
-    { id: "u1", name: "Harshith S.", email: "harshithsurugu74@gmail.com", department: "Product & Engineering", role: "admin", status: "active" },
-    { id: "u2", name: "Aisha Khan", email: "aisha@ricozconnect.io", department: "DevOps", role: "admin", status: "active" },
-    { id: "u3", name: "Marcus Lee", email: "marcus@ricozconnect.io", department: "Design", role: "member", status: "active" },
-    { id: "u4", name: "Priya Nair", email: "priya@ricozconnect.io", department: "Backend", role: "member", status: "active" },
+    {
+        id: "u1",
+        name: "Harshith S.",
+        email: "harshithsurugu74@gmail.com",
+        department: "Product & Engineering",
+        role: "admin",
+        status: "active",
+    },
 ];
 
 const INITIAL_CHANNELS: WorkspaceChannel[] = [
-    { id: "c1", name: "general", description: "Company-wide announcements and Q4 updates", visibility: "public", createdAt: "2026-10-01" },
-    { id: "c2", name: "product", description: "Roadmap planning, UI specs, and launch syncs", visibility: "public", createdAt: "2026-10-01" },
-    { id: "c3", name: "dev-alerts", description: "Automated CI/CD, webhook, and production telemetry", visibility: "private", createdAt: "2026-10-02" },
+    {
+        id: "c1",
+        name: "general",
+        description: "Company-wide announcements and updates",
+        visibility: "public",
+        createdAt: "2026-10-01",
+    },
+    {
+        id: "c2",
+        name: "product",
+        description: "Roadmap planning, UI specs, and launch syncs",
+        visibility: "public",
+        createdAt: "2026-10-01",
+    },
+    {
+        id: "c3",
+        name: "dev-alerts",
+        description: "Automated CI/CD, webhook, and production telemetry",
+        visibility: "private",
+        createdAt: "2026-10-02",
+    },
 ];
 
 const INITIAL_WEBHOOKS: WebhookEndpoint[] = [
-    { id: "w1", name: "GitHub Actions Deployments", targetChannel: "dev-alerts", secretKey: "rc_wh_live_98a7f6c4d2e1", active: true, lastTriggered: "2 mins ago" },
-    { id: "w2", name: "Payment Gateway Monitor", targetChannel: "dev-alerts", secretKey: "rc_wh_live_45b3e1a9c7d8", active: true, lastTriggered: "1 hour ago" },
-    { id: "w3", name: "Figma Design Handoff", targetChannel: "product", secretKey: "rc_wh_live_12f8d4b6a3c9", active: false, lastTriggered: "3 days ago" },
+    {
+        id: "w1",
+        name: "GitHub Actions Deployments",
+        targetChannel: "dev-alerts",
+        secretKey: "rc_wh_live_98a7f6c4d2e1",
+        active: true,
+        lastTriggered: "2 mins ago",
+    },
+    {
+        id: "w2",
+        name: "Payment Gateway Monitor",
+        targetChannel: "dev-alerts",
+        secretKey: "rc_wh_live_45b3e1a9c7d8",
+        active: true,
+        lastTriggered: "1 hour ago",
+    },
 ];
+
+function createId(prefix = "id") {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export default function Admin() {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState<"users" | "channels" | "webhooks">("users");
 
     const [members, setMembers] = useState<TeamMember[]>(() => {
-        if (typeof window === "undefined" || isSupabaseConfigured) return INITIAL_MEMBERS;
+        if (typeof window === "undefined") return INITIAL_MEMBERS;
         try {
             const saved = localStorage.getItem("ricoz_admin_members");
-            return saved ? JSON.parse(saved) : INITIAL_MEMBERS;
+            return saved ? (JSON.parse(saved) as TeamMember[]) : INITIAL_MEMBERS;
         } catch {
             return INITIAL_MEMBERS;
         }
     });
 
     const [channels, setChannels] = useState<WorkspaceChannel[]>(() => {
-        if (typeof window === "undefined" || isSupabaseConfigured) return INITIAL_CHANNELS;
+        if (typeof window === "undefined") return INITIAL_CHANNELS;
         try {
             const saved = localStorage.getItem("ricoz_admin_channels");
-            return saved ? JSON.parse(saved) : INITIAL_CHANNELS;
+            return saved ? (JSON.parse(saved) as WorkspaceChannel[]) : INITIAL_CHANNELS;
         } catch {
             return INITIAL_CHANNELS;
         }
     });
 
     const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>(() => {
-        if (typeof window === "undefined" || isSupabaseConfigured) return INITIAL_WEBHOOKS;
+        if (typeof window === "undefined") return INITIAL_WEBHOOKS;
         try {
             const saved = localStorage.getItem("ricoz_admin_webhooks");
-            return saved ? JSON.parse(saved) : INITIAL_WEBHOOKS;
+            return saved ? (JSON.parse(saved) as WebhookEndpoint[]) : INITIAL_WEBHOOKS;
         } catch {
             return INITIAL_WEBHOOKS;
         }
     });
-
-    // Fetch from Supabase on mount if configured
-    useEffect(() => {
-        let isMounted = true;
-        async function fetchAdminData() {
-            if (isSupabaseConfigured && supabase) {
-                try {
-                    const [membersRes, channelsRes, webhooksRes] = await Promise.all([
-                        supabase.from("profiles").select("*"),
-                        supabase.from("channels").select("*"),
-                        supabase.from("webhooks").select("*"),
-                    ]);
-
-                    if (isMounted) {
-                        if (membersRes.data && membersRes.data.length > 0) {
-                            setMembers(membersRes.data.map((m: any) => ({
-                                id: m.id,
-                                name: m.name || m.full_name || "User",
-                                email: m.email || "",
-                                department: m.department || "Engineering",
-                                role: m.role || "member",
-                                status: m.status || "active",
-                            })));
-                        }
-                        if (channelsRes.data && channelsRes.data.length > 0) {
-                            setChannels(channelsRes.data.map((c: any) => ({
-                                id: c.id,
-                                name: c.name,
-                                description: c.description || "",
-                                visibility: c.visibility || "public",
-                                createdAt: c.createdAt || c.created_at || new Date().toISOString().slice(0, 10),
-                            })));
-                        }
-                        if (webhooksRes.data && webhooksRes.data.length > 0) {
-                            setWebhooks(webhooksRes.data.map((w: any) => ({
-                                id: w.id,
-                                name: w.name,
-                                targetChannel: w.targetChannel || w.target_channel || "dev-alerts",
-                                secretKey: w.secretKey || w.secret_key || "",
-                                active: w.active ?? true,
-                                lastTriggered: w.lastTriggered || w.last_triggered || "Never",
-                            })));
-                        }
-                    }
-                } catch (err) {
-                    console.error("Failed to fetch admin data from Supabase:", err);
-                }
-            }
-        }
-        fetchAdminData();
-        return () => {
-            isMounted = false;
-        };
-    }, []);
 
     const [inviteName, setInviteName] = useState("");
     const [inviteEmail, setInviteEmail] = useState("");
@@ -146,103 +134,166 @@ export default function Admin() {
     const [webhookName, setWebhookName] = useState("");
     const [webhookChannel, setWebhookChannel] = useState("dev-alerts");
     const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [inviteLinkCopiedId, setInviteLinkCopiedId] = useState<string | null>(null);
 
     useEffect(() => {
-        if (typeof window !== "undefined" && !isSupabaseConfigured) {
+        if (!isSupabaseConfigured || !supabase) return;
+        let active = true;
+
+        (async () => {
+            const { data, error } = await supabase
+                .from("workspace_invites")
+                .select("id, name, email, department, role, status")
+                .order("created_at", { ascending: true });
+
+            if (!active || error || !data || data.length === 0) return;
+
+            setMembers(
+                data.map((row) => ({
+                    id: String(row.id),
+                    name: String(row.name),
+                    email: String(row.email),
+                    department: row.department ? String(row.department) : "Engineering",
+                    role: row.role === "admin" ? "admin" : "member",
+                    status: row.status === "suspended" ? "suspended" : "active",
+                }))
+            );
+        })();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (typeof window !== "undefined") {
             try {
                 localStorage.setItem("ricoz_admin_members", JSON.stringify(members));
-            } catch {}
+            } catch {
+                // ignore storage quota errors
+            }
         }
     }, [members]);
 
     useEffect(() => {
-        if (typeof window !== "undefined" && !isSupabaseConfigured) {
+        if (typeof window !== "undefined") {
             try {
                 localStorage.setItem("ricoz_admin_channels", JSON.stringify(channels));
-            } catch {}
+            } catch {
+                // ignore storage quota errors
+            }
         }
     }, [channels]);
 
     useEffect(() => {
-        if (typeof window !== "undefined" && !isSupabaseConfigured) {
+        if (typeof window !== "undefined") {
             try {
                 localStorage.setItem("ricoz_admin_webhooks", JSON.stringify(webhooks));
-            } catch {}
+            } catch {
+                // ignore storage quota errors
+            }
         }
     }, [webhooks]);
 
     const handleAddMember = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!inviteName.trim() || !inviteEmail.trim()) return;
+        const name = inviteName.trim();
+        const email = inviteEmail.trim().toLowerCase();
+        const department = inviteDept.trim() || "Engineering";
+        if (!name || !email) return;
+
         const newMember: TeamMember = {
-            id: crypto.randomUUID(),
-            name: inviteName.trim(),
-            email: inviteEmail.trim(),
-            department: inviteDept,
+            id: createId("u"),
+            name,
+            email,
+            department,
             role: "member",
             status: "active",
         };
-        setMembers((prev) => [...prev, newMember]);
-        setInviteName("");
-        setInviteEmail("");
 
         if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("profiles").insert({
-                    id: newMember.id,
-                    name: newMember.name,
-                    email: newMember.email,
-                    department: newMember.department,
-                    role: newMember.role,
-                    status: newMember.status,
-                });
-            } catch (err) {
-                console.error("Failed to insert member into Supabase profiles:", err);
+            const { data, error } = await supabase
+                .from("workspace_invites")
+                .upsert(
+                    { name, email, department, role: "member", status: "active" },
+                    { onConflict: "email" }
+                )
+                .select("id")
+                .single();
+
+            if (error) {
+                alert(`Could not save member to Supabase: ${error.message}`);
+                return;
+            }
+            if (data?.id) {
+                newMember.id = String(data.id);
             }
         }
+
+        setMembers((prev) => [
+            ...prev.filter((m) => m.email.toLowerCase() !== email),
+            newMember,
+        ]);
+        setInviteName("");
+        setInviteEmail("");
     };
 
     const toggleUserRole = async (id: string) => {
-        let updatedRole: "admin" | "member" = "admin";
-        setMembers((prev) =>
-            prev.map((m) => {
-                if (m.id === id) {
-                    updatedRole = m.role === "admin" ? "member" : "admin";
-                    return { ...m, role: updatedRole };
-                }
-                return m;
-            })
-        );
+        const target = members.find((m) => m.id === id);
+        if (!target) return;
+        const nextRole: "admin" | "member" = target.role === "admin" ? "member" : "admin";
+
         if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("profiles").update({ role: updatedRole }).eq("id", id);
-            } catch (err) {
-                console.error("Failed to update user role in Supabase:", err);
+            const { error } = await supabase
+                .from("workspace_invites")
+                .update({ role: nextRole })
+                .eq("id", id);
+
+            if (error) {
+                alert(`Could not update role: ${error.message}`);
+                return;
             }
         }
+
+        setMembers((prev) =>
+            prev.map((m) => (m.id === id ? { ...m, role: nextRole } : m))
+        );
     };
 
     const toggleUserStatus = async (id: string) => {
-        let updatedStatus: "active" | "suspended" = "active";
-        setMembers((prev) =>
-            prev.map((m) => {
-                if (m.id === id) {
-                    updatedStatus = m.status === "active" ? "suspended" : "active";
-                    return { ...m, status: updatedStatus };
-                }
-                return m;
-            })
-        );
+        const target = members.find((m) => m.id === id);
+        if (!target) return;
+        const nextStatus: "active" | "suspended" =
+            target.status === "active" ? "suspended" : "active";
+
         if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("profiles").update({ status: updatedStatus }).eq("id", id);
-            } catch (err) {
-                console.error("Failed to update user status in Supabase:", err);
+            const { error } = await supabase
+                .from("workspace_invites")
+                .update({ status: nextStatus })
+                .eq("id", id);
+
+            if (error) {
+                alert(`Could not update status: ${error.message}`);
+                return;
             }
         }
+
+        setMembers((prev) =>
+            prev.map((m) => (m.id === id ? { ...m, status: nextStatus } : m))
+        );
     };
 
-    const handleCreateChannel = async (e: React.FormEvent) => {
+    const copyInviteLink = (member: TeamMember) => {
+        if (typeof window === "undefined") return;
+        const url = `${window.location.origin}/auth?email=${encodeURIComponent(member.email)}`;
+        if (typeof navigator !== "undefined" && navigator.clipboard) {
+            void navigator.clipboard.writeText(url);
+        }
+        setInviteLinkCopiedId(member.id);
+        setTimeout(() => setInviteLinkCopiedId(null), 1800);
+    };
+
+    const handleCreateChannel = (e: React.FormEvent) => {
         e.preventDefault();
         const formatted = channelName
             .trim()
@@ -250,127 +301,87 @@ export default function Admin() {
             .replace(/\s+/g, "-")
             .replace(/[^a-z0-9-]/g, "");
         if (!formatted) return;
-        const newChan: WorkspaceChannel = {
-            id: crypto.randomUUID(),
-            name: formatted,
-            description: channelDesc.trim() || "Team workspace channel",
-            visibility: channelVis,
-            createdAt: new Date().toISOString().slice(0, 10),
-        };
-        setChannels((prev) => [...prev, newChan]);
+
+        setChannels((prev) => [
+            ...prev,
+            {
+                id: createId("c"),
+                name: formatted,
+                description: channelDesc.trim() || "Team workspace channel",
+                visibility: channelVis,
+                createdAt: new Date().toISOString().slice(0, 10),
+            },
+        ]);
         setChannelName("");
         setChannelDesc("");
-
-        if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("channels").insert(newChan);
-            } catch (err) {
-                console.error("Failed to insert channel into Supabase:", err);
-            }
-        }
     };
 
-    const deleteChannel = async (id: string) => {
+    const deleteChannel = (id: string) => {
         setChannels((prev) => prev.filter((c) => c.id !== id));
-        if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("channels").delete().eq("id", id);
-            } catch (err) {
-                console.error("Failed to delete channel from Supabase:", err);
-            }
-        }
     };
 
     const generateKey = () =>
-        `rc_wh_live_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+        `rc_wh_live_${createId("wh").replace(/-/g, "").slice(0, 12)}`;
 
-    const handleCreateWebhook = async (e: React.FormEvent) => {
+    const handleCreateWebhook = (e: React.FormEvent) => {
         e.preventDefault();
         if (!webhookName.trim()) return;
-        const newWebhook: WebhookEndpoint = {
-            id: crypto.randomUUID(),
-            name: webhookName.trim(),
-            targetChannel: webhookChannel,
-            secretKey: generateKey(),
-            active: true,
-            lastTriggered: "Never",
-        };
-        setWebhooks((prev) => [newWebhook, ...prev]);
+        setWebhooks((prev) => [
+            {
+                id: createId("w"),
+                name: webhookName.trim(),
+                targetChannel: webhookChannel,
+                secretKey: generateKey(),
+                active: true,
+                lastTriggered: "Never",
+            },
+            ...prev,
+        ]);
         setWebhookName("");
-
-        if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("webhooks").insert({
-                    id: newWebhook.id,
-                    name: newWebhook.name,
-                    target_channel: newWebhook.targetChannel,
-                    secret_key: newWebhook.secretKey,
-                    active: newWebhook.active,
-                    last_triggered: newWebhook.lastTriggered,
-                });
-            } catch (err) {
-                console.error("Failed to insert webhook into Supabase:", err);
-            }
-        }
     };
 
-    const rotateWebhookKey = async (id: string) => {
-        const newKey = generateKey();
+    const rotateWebhookKey = (id: string) => {
         setWebhooks((prev) =>
-            prev.map((w) => (w.id === id ? { ...w, secretKey: newKey } : w))
+            prev.map((w) => (w.id === id ? { ...w, secretKey: generateKey() } : w))
         );
-        if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("webhooks").update({ secret_key: newKey }).eq("id", id);
-            } catch (err) {
-                console.error("Failed to rotate webhook key in Supabase:", err);
-            }
-        }
     };
 
-    const toggleWebhookActive = async (id: string) => {
-        let updatedActive = true;
+    const toggleWebhookActive = (id: string) => {
         setWebhooks((prev) =>
-            prev.map((w) => {
-                if (w.id === id) {
-                    updatedActive = !w.active;
-                    return { ...w, active: updatedActive };
-                }
-                return w;
-            })
+            prev.map((w) => (w.id === id ? { ...w, active: !w.active } : w))
         );
-        if (isSupabaseConfigured && supabase) {
-            try {
-                await supabase.from("webhooks").update({ active: updatedActive }).eq("id", id);
-            } catch (err) {
-                console.error("Failed to toggle webhook state in Supabase:", err);
-            }
-        }
     };
 
     const copySecret = (id: string, key: string) => {
         if (typeof navigator !== "undefined" && navigator.clipboard) {
-            navigator.clipboard.writeText(key);
+            void navigator.clipboard.writeText(key);
         }
         setCopiedId(id);
         setTimeout(() => setCopiedId(null), 1800);
     };
 
-    const handleTabKeyDown = (e: React.KeyboardEvent, currentTabId: "users" | "channels" | "webhooks") => {
-        const tabs: ("users" | "channels" | "webhooks")[] = ["users", "channels", "webhooks"];
+    const handleTabKeyDown = (
+        e: React.KeyboardEvent,
+        currentTabId: "users" | "channels" | "webhooks"
+    ) => {
+        const tabs: ("users" | "channels" | "webhooks")[] = [
+            "users",
+            "channels",
+            "webhooks",
+        ];
         const currentIndex = tabs.indexOf(currentTabId);
         if (e.key === "ArrowRight") {
             e.preventDefault();
-            const nextTab = tabs[(currentIndex + 1) % tabs.length]!;
+            const nextTab = tabs[(currentIndex + 1) % tabs.length];
+            if (!nextTab) return;
             setActiveTab(nextTab);
-            const el = document.getElementById(`tab-${nextTab}`);
-            el?.focus();
+            document.getElementById(`tab-${nextTab}`)?.focus();
         } else if (e.key === "ArrowLeft") {
             e.preventDefault();
-            const prevTab = tabs[(currentIndex - 1 + tabs.length) % tabs.length]!;
+            const prevTab = tabs[(currentIndex - 1 + tabs.length) % tabs.length];
+            if (!prevTab) return;
             setActiveTab(prevTab);
-            const el = document.getElementById(`tab-${prevTab}`);
-            el?.focus();
+            document.getElementById(`tab-${prevTab}`)?.focus();
         }
     };
 
@@ -380,7 +391,7 @@ export default function Admin() {
                 <div>
                     <div className="flex items-center gap-3">
                         <button
-                            onClick={() => navigate({ to: "/" })}
+                            onClick={() => void navigate({ to: "/" })}
                             aria-label="Back to Feed"
                             className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
                         >
@@ -388,7 +399,7 @@ export default function Admin() {
                         </button>
                         <h1 className="text-xl font-semibold">Workspace Admin Console</h1>
                         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                            Admin Access {isSupabaseConfigured ? "(Supabase)" : "(Local)"}
+                            {isSupabaseConfigured ? "Admin Access (Supabase)" : "Admin Access (Local)"}
                         </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
@@ -416,11 +427,15 @@ export default function Admin() {
                 </div>
             </div>
 
-            <div role="tablist" aria-label="Admin Navigation Tabs" className="mb-6 flex gap-2 border-b border-slate-200 pb-2">
+            <div
+                role="tablist"
+                aria-label="Admin Navigation Tabs"
+                className="mb-6 flex gap-2 border-b border-slate-200 pb-2"
+            >
                 {[
-                    { id: "users", label: "Users & Roles" },
-                    { id: "channels", label: "Channels" },
-                    { id: "webhooks", label: "Webhook Keys" },
+                    { id: "users" as const, label: "Users & Roles" },
+                    { id: "channels" as const, label: "Channels" },
+                    { id: "webhooks" as const, label: "Webhook Keys" },
                 ].map((tab) => {
                     const isSelected = activeTab === tab.id;
                     return (
@@ -431,15 +446,12 @@ export default function Admin() {
                             aria-selected={isSelected}
                             aria-controls={`panel-${tab.id}`}
                             tabIndex={isSelected ? 0 : -1}
-                            onClick={() =>
-                                setActiveTab(tab.id as "users" | "channels" | "webhooks")
-                            }
-                            onKeyDown={(e) => handleTabKeyDown(e, tab.id as "users" | "channels" | "webhooks")}
-                            className={`rounded-lg px-4 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 ${
-                                isSelected
+                            onClick={() => setActiveTab(tab.id)}
+                            onKeyDown={(e) => handleTabKeyDown(e, tab.id)}
+                            className={`rounded-lg px-4 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 ${isSelected
                                     ? "bg-slate-900 text-white"
                                     : "text-slate-600 hover:bg-slate-200/70"
-                            }`}
+                                }`}
                         >
                             {tab.label}
                         </button>
@@ -448,9 +460,14 @@ export default function Admin() {
             </div>
 
             {activeTab === "users" && (
-                <div id="panel-users" role="tabpanel" aria-labelledby="tab-users" className="space-y-6">
+                <div
+                    id="panel-users"
+                    role="tabpanel"
+                    aria-labelledby="tab-users"
+                    className="space-y-6"
+                >
                     <form
-                        onSubmit={handleAddMember}
+                        onSubmit={(e) => void handleAddMember(e)}
                         className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4"
                     >
                         <input
@@ -516,36 +533,41 @@ export default function Admin() {
                                             <td className="px-4 py-3 text-slate-600">{m.department}</td>
                                             <td className="px-4 py-3">
                                                 <span
-                                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                                                        m.role === "admin"
+                                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${m.role === "admin"
                                                             ? "bg-purple-100 text-purple-700"
                                                             : "bg-slate-100 text-slate-700"
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {m.role}
                                                 </span>
                                             </td>
                                             <td className="px-4 py-3">
                                                 <span
-                                                    className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
-                                                        m.status === "active"
+                                                    className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${m.status === "active"
                                                             ? "bg-emerald-50 text-emerald-700"
                                                             : "bg-red-50 text-red-600"
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {m.status}
                                                 </span>
                                             </td>
                                             <td className="space-x-2 px-4 py-3 text-right">
                                                 <button
-                                                    onClick={() => toggleUserRole(m.id)}
+                                                    onClick={() => copyInviteLink(m)}
+                                                    aria-label={`Copy invite link for ${m.name}`}
+                                                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                                >
+                                                    {inviteLinkCopiedId === m.id ? "Link Copied" : "Copy Invite"}
+                                                </button>
+                                                <button
+                                                    onClick={() => void toggleUserRole(m.id)}
                                                     aria-label={`Make ${m.name} ${m.role === "admin" ? "Member" : "Admin"}`}
                                                     className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900"
                                                 >
                                                     Make {m.role === "admin" ? "Member" : "Admin"}
                                                 </button>
                                                 <button
-                                                    onClick={() => toggleUserStatus(m.id)}
+                                                    onClick={() => void toggleUserStatus(m.id)}
                                                     aria-label={`${m.status === "active" ? "Suspend" : "Activate"} ${m.name}`}
                                                     className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600"
                                                 >
@@ -562,7 +584,12 @@ export default function Admin() {
             )}
 
             {activeTab === "channels" && (
-                <div id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" className="space-y-6">
+                <div
+                    id="panel-channels"
+                    role="tabpanel"
+                    aria-labelledby="tab-channels"
+                    className="space-y-6"
+                >
                     <form
                         onSubmit={handleCreateChannel}
                         className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4"
@@ -619,18 +646,15 @@ export default function Admin() {
                                         <div className="flex items-center justify-between">
                                             <h3 className="font-semibold text-slate-900">#{ch.name}</h3>
                                             <span
-                                                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                                    ch.visibility === "private"
+                                                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${ch.visibility === "private"
                                                         ? "bg-amber-100 text-amber-800"
                                                         : "bg-slate-100 text-slate-600"
-                                                }`}
+                                                    }`}
                                             >
                                                 {ch.visibility}
                                             </span>
                                         </div>
-                                        <p className="mt-2 text-xs text-slate-500">
-                                            {ch.description}
-                                        </p>
+                                        <p className="mt-2 text-xs text-slate-500">{ch.description}</p>
                                     </div>
 
                                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
@@ -653,7 +677,12 @@ export default function Admin() {
             )}
 
             {activeTab === "webhooks" && (
-                <div id="panel-webhooks" role="tabpanel" aria-labelledby="tab-webhooks" className="space-y-6">
+                <div
+                    id="panel-webhooks"
+                    role="tabpanel"
+                    aria-labelledby="tab-webhooks"
+                    className="space-y-6"
+                >
                     <form
                         onSubmit={handleCreateWebhook}
                         className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-3"
@@ -734,11 +763,10 @@ export default function Admin() {
                                             </td>
                                             <td className="px-4 py-3">
                                                 <span
-                                                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                                                        wh.active
+                                                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${wh.active
                                                             ? "bg-emerald-50 text-emerald-700"
                                                             : "bg-slate-100 text-slate-500"
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {wh.active ? "Active" : "Paused"}
                                                 </span>
@@ -746,17 +774,15 @@ export default function Admin() {
                                             <td className="space-x-2 px-4 py-3 text-right">
                                                 <button
                                                     onClick={() => rotateWebhookKey(wh.id)}
-                                                    aria-label={`Rotate key for ${wh.name}`}
                                                     className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900"
                                                 >
                                                     Rotate Key
                                                 </button>
                                                 <button
                                                     onClick={() => toggleWebhookActive(wh.id)}
-                                                    aria-label={`${wh.active ? "Pause" : "Enable"} webhook ${wh.name}`}
                                                     className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900"
                                                 >
-                                                    {wh.active ? "Pause" : "Enable"}
+                                                    {wh.active ? "Pause" : "Resume"}
                                                 </button>
                                             </td>
                                         </tr>

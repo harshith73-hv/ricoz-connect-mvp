@@ -14,7 +14,7 @@ interface AdminErrorBoundaryState {
 }
 
 class AdminErrorBoundary extends Component<AdminErrorBoundaryProps, AdminErrorBoundaryState> {
-  public state: AdminErrorBoundaryState = {
+  public override state: AdminErrorBoundaryState = {
     hasError: false,
     error: null,
   };
@@ -23,11 +23,11 @@ class AdminErrorBoundary extends Component<AdminErrorBoundaryProps, AdminErrorBo
     return { hasError: true, error };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+  public override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Admin route rendering error:", error, errorInfo);
   }
 
-  public render() {
+  public override render() {
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center min-h-[50vh] p-6 text-center" role="alert">
@@ -59,7 +59,7 @@ class AdminErrorBoundary extends Component<AdminErrorBoundaryProps, AdminErrorBo
 
 function AdminPendingComponent() {
   return (
-    <div 
+    <div
       className="flex flex-col items-center justify-center min-h-[50vh] p-6 text-center"
       aria-live="polite"
       aria-busy="true"
@@ -113,9 +113,8 @@ function AdminRouteComponent() {
         try {
           const userRole = localStorage.getItem("userRole");
           const token = localStorage.getItem("authToken");
-          
+
           if ((token && (userRole === "admin" || userRole === "superadmin")) || !isSupabaseConfigured) {
-            // For local dev convenience when Supabase isn't configured, allow access or check localStorage
             if (isMounted) setIsAuthorized(true);
           } else {
             if (isMounted) setIsAuthorized(false);

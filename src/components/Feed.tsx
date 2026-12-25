@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, CreditCard, ExternalLink, GitBranch, Info, Send, Siren, Zap } from "lucide-react";
+﻿import { AlertTriangle, CheckCircle2, ChevronDown, CreditCard, ExternalLink, GitBranch, Info, Send, Siren, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Avatar } from "./AppShell";
@@ -46,7 +46,7 @@ export function Feed({ channelId }: { channelId: string }) {
             }
           }}
           rows={2}
-          placeholder={`Share an update in #${channelId}…`}
+          placeholder={`Share an update in #${channelId}â€¦`}
           className="w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
         <div className="mt-2 flex items-center justify-between">
@@ -115,7 +115,7 @@ function SystemPost({ post }: { post: Extract<Post, { kind: "system" }> }) {
       title: taskTitle,
       assignee: CURRENT_USER.name,
       priority,
-      due,
+      due: due ?? "",
       status: "todo",
     });
   };
@@ -128,7 +128,7 @@ function SystemPost({ post }: { post: Extract<Post, { kind: "system" }> }) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide ring-1 ring-system-border">Integration · {post.source}</span>
+            <span className="rounded bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide ring-1 ring-system-border">Integration Â· {post.source}</span>
             <span className={`inline-flex items-center gap-1 text-xs font-medium capitalize ${s.cls}`}>
               <s.icon className="h-3.5 w-3.5" /> {post.severity}
             </span>
@@ -163,3 +163,4 @@ function SystemPost({ post }: { post: Extract<Post, { kind: "system" }> }) {
     </article>
   );
 }
+

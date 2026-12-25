@@ -19,7 +19,7 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
     const name = window.prompt("New channel name");
     if (name?.trim()) {
       const id = addChannel(name);
-      navigate({ to: "/c/$channelId", params: { channelId: id } });
+      void navigate({ to: "/c/$channelId", params: { channelId: String(id) } });
     }
   };
 
@@ -30,7 +30,7 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
       localStorage.removeItem("authUser");
     }
     setOpen(false);
-    void navigate({ to: "/auth" });
+    void navigate({ to: "/auth", search: { redirect: "/" } });
   };
 
   const handleKeyDown = (e: KeyboardEvent, action: () => void) => {
@@ -114,6 +114,7 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
         ) : (
           <Link
             to="/auth"
+            search={{ redirect: "/" }}
             onClick={() => setOpen(false)}
             className="flex w-full items-center justify-center gap-2 rounded-md bg-sidebar-primary px-3 py-2 text-sm font-medium text-sidebar-primary-foreground transition-opacity hover:opacity-90"
           >
@@ -176,6 +177,7 @@ export function AppShell({ title, subtitle, icon, children }: { title: string; s
             ) : (
               <Link
                 to="/auth"
+                search={{ redirect: "/" }}
                 className="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
               >
                 Sign In
